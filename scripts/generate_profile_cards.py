@@ -2,10 +2,12 @@
 Generate 100% actual, dynamic, privacy-safe GitHub profile SVGs covering BOTH
 public and private repositories (aggregate metrics only - no private repo names):
 
-  - assets/stats-card.svg      (Stars, All-time/1Y Commits, PRs, Issues, Repos, Active Days ring)
+  - assets/stats-card.svg      (Stars, All-time/1Y Contribs, PRs, Issues, Repos, Active Days ring)
   - assets/langs-card.svg      (Top languages by byte size across ALL owned public + private repos)
   - assets/streak-card.svg     (Total Contribs, Current Streak ring + Longest Streak below, Prev Month Contribs)
   - assets/activity-graph.svg  (Last 31 days smooth contribution area chart)
+  - assets/snake-dark.svg      (Custom growing snake animation, dark theme, public + private)
+  - assets/snake-light.svg     (Custom growing snake animation, light theme, public + private)
 
 Requires GH_STATS_TOKEN (Personal Access Token with `repo` + `read:user` scope)
 so GitHub GraphQL includes private repositories. Zero external dependencies.
@@ -209,7 +211,7 @@ def fetch_all_data(token: str) -> dict:
             for d in w["contributionDays"]:
                 days[d["date"]] = int(d["contributionCount"])
 
-    # 4. Exact rolling last-365-days commits
+    # 4. Exact rolling last-365-days commits + total contributions (matches GitHub profile graph)
     last_yr_from = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
     last_yr_to = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     cc_1y = graphql(
@@ -219,6 +221,9 @@ def fetch_all_data(token: str) -> dict:
             contributionsCollection(from: $from, to: $to) {
               totalCommitContributions
               restrictedContributionsCount
+              contributionCalendar {
+                totalContributions
+              }
             }
           }
         }
@@ -227,6 +232,7 @@ def fetch_all_data(token: str) -> dict:
         {"from": last_yr_from, "to": last_yr_to},
     )["viewer"]["contributionsCollection"]
     commits_1y = int(cc_1y["totalCommitContributions"]) + int(cc_1y["restrictedContributionsCount"])
+    contribs_1y = int(cc_1y["contributionCalendar"]["totalContributions"])
 
     # 5. Streak + Previous Month + Last 31 days
     positive_dates = sorted(dt.date.fromisoformat(k) for k, v in days.items() if v > 0)
@@ -269,6 +275,21 @@ def fetch_all_data(token: str) -> dict:
         last_31.append((d, days.get(d.isoformat(), 0)))
     active_days_30 = sum(1 for _, c in last_31[-30:] if c > 0)
 
+    # 6. Build 53x7 contribution grid (Sun..Sat) aligned to GitHub calendar
+    # Python weekday(): Mon=0..Sun=6 -> days since Sunday = (weekday() + 1) % 7
+    current_sunday = today - dt.timedelta(days=(today.weekday() + 1) % 7)
+    start_sunday = current_sunday - dt.timedelta(weeks=52)
+    grid_53: list[list[int]] = []
+    for col in range(53):
+        week_counts = []
+        for row in range(7):
+            cell_d = start_sunday + dt.timedelta(weeks=col, days=row)
+            if cell_d > today:
+                week_counts.append(-1)
+            else:
+                week_counts.append(days.get(cell_d.isoformat(), 0))
+        grid_53.append(week_counts)
+
     return {
         "display_name": display_name,
         "total_stars": total_stars,
@@ -276,6 +297,7 @@ def fetch_all_data(token: str) -> dict:
         "public_repos": public_repos,
         "private_repos": private_repos,
         "commits_1y": commits_1y,
+        "contribs_1y": contribs_1y,
         "all_time_commits": all_time_commits,
         "total_prs": int(meta["pullRequests"]["totalCount"]),
         "total_issues": int(meta["issues"]["totalCount"]),
@@ -292,76 +314,60 @@ def fetch_all_data(token: str) -> dict:
         "prev_month_range": f"{fmt_date(prev_month_start)} - {fmt_date(prev_month_end, True)}",
         "last_31": last_31,
         "active_days_30": active_days_30,
+        "grid_53": grid_53,
         "updated_at": fmt_date(today, True),
     }
 
 
 def render_stats_svg(s: dict) -> str:
-    w, h = 440, 210
+    w, h = 430, 220
     pct = min(1.0, max(0.0, s["active_days_30"] / 30.0))
-    r = 39
+    r = 38
     circ = 2 * 3.14159265 * r
     dash = circ * pct
     rows = [
         ("star", "Total Stars Earned", f"{s['total_stars']:,}", BLUE),
         ("commit", "Commits (all time)", f"{s['all_time_commits']:,}", INDIGO),
-        ("clock", "Commits (last year)", f"{s['commits_1y']:,}", BLUE),
+        ("clock", "Contribs (last year)", f"{s['contribs_1y']:,}", BLUE),
         ("pr", "Total Pull Requests", f"{s['total_prs']:,}", PURPLE),
         ("issue", "Total Issues", f"{s['total_issues']:,}", INDIGO),
         ("repo", "Repos (pub + priv)", f"{s['total_repos']} ({s['public_repos']}+{s['private_repos']})", BLUE),
     ]
     row_svg = []
     for i, (icon_key, label, val, col) in enumerate(rows):
-        y = 72 + i * 22.5
+        y = 78 + i * 23.0
         icon_markup = ICONS[icon_key].format(c=col)
         row_svg.append(
-            f'<g transform="translate(21, {y - 11.2:.1f}) scale(0.86)">{icon_markup}</g>'
-            f'<text x="41" y="{y:.1f}" fill="{MUTED}" font-size="12.2" font-weight="500">{html.escape(label)}</text>'
-            f'<text x="282" y="{y:.1f}" fill="{TEXT}" font-size="12.4" font-weight="700" text-anchor="end" font-variant-numeric="tabular-nums">{html.escape(val)}</text>'
+            f'<g transform="translate(22, {y - 11.2:.1f}) scale(0.86)">{icon_markup}</g>'
+            f'<text x="42" y="{y:.1f}" fill="{MUTED}" font-size="12.2" font-weight="500">{html.escape(label)}</text>'
+            f'<text x="278" y="{y:.1f}" fill="{TEXT}" font-size="12.4" font-weight="700" text-anchor="end" font-variant-numeric="tabular-nums">{html.escape(val)}</text>'
         )
 
     arc_svg = ""
     if dash > 0.2:
         arc_svg = (
-            f'<circle r="{r}" stroke="url(#sa-ring)" stroke-width="6.5" fill="none" '
+            f'<circle r="{r}" stroke="{BLUE}" stroke-width="6.5" fill="none" '
             f'stroke-linecap="round" stroke-dasharray="{dash:.1f} {circ:.1f}" transform="rotate(-90)"/>'
         )
 
-    title = truncate(f"{s['display_name']}'s GitHub Stats", 32)
+    title = truncate(f"{s['display_name']}'s GitHub Stats", 30)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
   <defs>
-    <linearGradient id="sa-top" x1="56" y1="0" x2="384" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}" stop-opacity="0"/>
-      <stop offset="38%" stop-color="{BLUE}" stop-opacity="0.48"/>
-      <stop offset="68%" stop-color="{INDIGO}" stop-opacity="0.42"/>
-      <stop offset="100%" stop-color="{INDIGO}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="sa-ring" x1="-39" y1="-39" x2="39" y2="39" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}"/>
-      <stop offset="60%" stop-color="{INDIGO}"/>
-      <stop offset="100%" stop-color="{PURPLE}"/>
-    </linearGradient>
-    <radialGradient id="sa-glow" cx="0.86" cy="0.56" r="0.38">
-      <stop offset="0%" stop-color="{BLUE}" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="{BLUE}" stop-opacity="0"/>
-    </radialGradient>
     <clipPath id="sa-clip">
       <rect x="0.75" y="0.75" width="{w - 1.5}" height="{h - 1.5}" rx="12"/>
     </clipPath>
   </defs>
   <g clip-path="url(#sa-clip)">
     <rect width="{w}" height="{h}" fill="{BG}"/>
-    <rect width="{w}" height="{h}" fill="url(#sa-glow)"/>
-    <path d="M56 1.25 H384" stroke="url(#sa-top)" stroke-width="1.5" stroke-linecap="round"/>
 
-    <text x="22" y="34" fill="{TEXT}" font-family="{FONT_UI}" font-size="15" font-weight="700">{html.escape(title)}</text>
-    <rect x="326" y="19" width="92" height="20" rx="10" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
-    <text x="372" y="32.5" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.5" font-weight="600" text-anchor="middle">public + private</text>
-    <path d="M22 49 H418" stroke="{STROKE}" stroke-width="1"/>
+    <text x="22" y="36" fill="{TEXT}" font-family="{FONT_UI}" font-size="15" font-weight="700">{html.escape(title)}</text>
+    <rect x="316" y="21" width="92" height="20" rx="10" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
+    <text x="362" y="34.5" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.5" font-weight="600" text-anchor="middle">public + private</text>
+    <path d="M22 52 H408" stroke="{STROKE}" stroke-width="1"/>
 
     <g font-family="{FONT_UI}">{''.join(row_svg)}</g>
 
-    <g transform="translate(366, 122)">
+    <g transform="translate(358, 128)">
       <circle r="{r}" stroke="{STROKE}" stroke-width="6.5" fill="none"/>
       {arc_svg}
       <text y="5" fill="{TEXT}" font-family="{FONT_UI}" font-size="24" font-weight="700" text-anchor="middle" font-variant-numeric="tabular-nums">{s["active_days_30"]}</text>
@@ -374,10 +380,10 @@ def render_stats_svg(s: dict) -> str:
 
 
 def render_langs_svg(s: dict) -> str:
-    w, h = 420, 210
+    w, h = 430, 220
     items = sorted(s["lang_bytes"].items(), key=lambda kv: kv[1], reverse=True)[:8]
     total = sum(v for _, v in items) or 1
-    bar_x, bar_y, bar_w, bar_h = 22, 64, 376, 10
+    bar_x, bar_y, bar_w, bar_h = 22, 70, 386, 10
 
     bar_segs = []
     separators = []
@@ -400,34 +406,24 @@ def render_langs_svg(s: dict) -> str:
         for i, (name, val) in enumerate(items):
             col_i = i % 2
             row_i = i // 2
-            lx = 22 + col_i * 198
-            col_r = lx + 178
-            ly = 101 + row_i * 25.5
+            lx = 22 + col_i * 203
+            col_r = lx + 183
+            ly = 108 + row_i * 26.5
             pct = (val / total) * 100
             col = s["lang_colors"].get(name, INDIGO)
             disp_name = truncate(name, 18)
             legend.append(
                 f'<circle cx="{lx + 4.5}" cy="{ly - 4}" r="4.2" fill="{col}"/>'
-                f'<text x="{lx + 15}" y="{ly:.1f}" fill="{SEC}" font-family="{FONT_UI}" font-size="11.6" font-weight="500">{html.escape(disp_name)}</text>'
-                f'<text x="{col_r}" y="{ly:.1f}" fill="{MUTED}" font-family="{FONT_UI}" font-size="11.4" font-weight="600" text-anchor="end" font-variant-numeric="tabular-nums">{pct:.1f}%</text>'
+                f'<text x="{lx + 15}" y="{ly:.1f}" fill="{SEC}" font-family="{FONT_UI}" font-size="11.8" font-weight="500">{html.escape(disp_name)}</text>'
+                f'<text x="{col_r}" y="{ly:.1f}" fill="{MUTED}" font-family="{FONT_UI}" font-size="11.5" font-weight="600" text-anchor="end" font-variant-numeric="tabular-nums">{pct:.1f}%</text>'
             )
     else:
         legend.append(
-            f'<text x="{w / 2:.0f}" y="138" fill="{DIM}" font-family="{FONT_UI}" font-size="12.5" text-anchor="middle">No language data yet</text>'
+            f'<text x="{w / 2:.0f}" y="144" fill="{DIM}" font-family="{FONT_UI}" font-size="12.5" text-anchor="middle">No language data yet</text>'
         )
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
   <defs>
-    <linearGradient id="lg-top" x1="56" y1="0" x2="364" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{INDIGO}" stop-opacity="0"/>
-      <stop offset="40%" stop-color="{INDIGO}" stop-opacity="0.46"/>
-      <stop offset="70%" stop-color="{PURPLE}" stop-opacity="0.42"/>
-      <stop offset="100%" stop-color="{PURPLE}" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="lg-glow" cx="0.16" cy="0.34" r="0.42">
-      <stop offset="0%" stop-color="{INDIGO}" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="{INDIGO}" stop-opacity="0"/>
-    </radialGradient>
     <clipPath id="lg-bar">
       <rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" rx="5"/>
     </clipPath>
@@ -437,13 +433,11 @@ def render_langs_svg(s: dict) -> str:
   </defs>
   <g clip-path="url(#lg-clip)">
     <rect width="{w}" height="{h}" fill="{BG}"/>
-    <rect width="{w}" height="{h}" fill="url(#lg-glow)"/>
-    <path d="M56 1.25 H364" stroke="url(#lg-top)" stroke-width="1.5" stroke-linecap="round"/>
 
-    <text x="22" y="34" fill="{TEXT}" font-family="{FONT_UI}" font-size="15" font-weight="700">Most Used Languages</text>
-    <rect x="306" y="19" width="92" height="20" rx="10" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
-    <text x="352" y="32.5" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.5" font-weight="600" text-anchor="middle">public + private</text>
-    <path d="M22 49 H398" stroke="{STROKE}" stroke-width="1"/>
+    <text x="22" y="36" fill="{TEXT}" font-family="{FONT_UI}" font-size="15" font-weight="700">Most Used Languages</text>
+    <rect x="316" y="21" width="92" height="20" rx="10" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
+    <text x="362" y="34.5" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.5" font-weight="600" text-anchor="middle">public + private</text>
+    <path d="M22 52 H408" stroke="{STROKE}" stroke-width="1"/>
 
     <rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" rx="5" fill="{TRACK}"/>
     <g clip-path="url(#lg-bar)">{''.join(bar_segs)}{''.join(separators)}</g>
@@ -455,36 +449,9 @@ def render_langs_svg(s: dict) -> str:
 
 
 def render_streak_svg(s: dict) -> str:
-    w, h = 560, 210
+    w, h = 876, 190
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
   <defs>
-    <linearGradient id="st-top-edge" x1="70" y1="0" x2="490" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}" stop-opacity="0"/>
-      <stop offset="35%" stop-color="{BLUE}" stop-opacity="0.48"/>
-      <stop offset="68%" stop-color="{PURPLE}" stop-opacity="0.42"/>
-      <stop offset="100%" stop-color="{PURPLE}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="st-div" x1="0" y1="30" x2="0" y2="180" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{DIVIDER}" stop-opacity="0"/>
-      <stop offset="22%" stop-color="{DIVIDER}" stop-opacity="1"/>
-      <stop offset="78%" stop-color="{DIVIDER}" stop-opacity="1"/>
-      <stop offset="100%" stop-color="{DIVIDER}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="st-hdiv" x1="210" y1="0" x2="350" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{DIVIDER}" stop-opacity="0"/>
-      <stop offset="25%" stop-color="{DIVIDER}" stop-opacity="1"/>
-      <stop offset="75%" stop-color="{DIVIDER}" stop-opacity="1"/>
-      <stop offset="100%" stop-color="{DIVIDER}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="st-ring" x1="245" y1="34" x2="315" y2="102" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}"/>
-      <stop offset="60%" stop-color="{INDIGO}"/>
-      <stop offset="100%" stop-color="{PURPLE}"/>
-    </linearGradient>
-    <radialGradient id="st-glow" cx="0.5" cy="0.28" r="0.46">
-      <stop offset="0%" stop-color="{BLUE}" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="{BLUE}" stop-opacity="0"/>
-    </radialGradient>
     <clipPath id="st-clip">
       <rect x="0.75" y="0.75" width="{w - 1.5}" height="{h - 1.5}" rx="12"/>
     </clipPath>
@@ -492,35 +459,32 @@ def render_streak_svg(s: dict) -> str:
 
   <g clip-path="url(#st-clip)">
     <rect width="{w}" height="{h}" fill="{BG}"/>
-    <rect width="{w}" height="{h}" fill="url(#st-glow)"/>
-    <path d="M70 1.25 H490" stroke="url(#st-top-edge)" stroke-width="1.5" stroke-linecap="round"/>
 
-    <line x1="184" y1="30" x2="184" y2="180" stroke="url(#st-div)" stroke-width="1"/>
-    <line x1="376" y1="30" x2="376" y2="180" stroke="url(#st-div)" stroke-width="1"/>
+    <line x1="292" y1="28" x2="292" y2="162" stroke="{DIVIDER}" stroke-width="1"/>
+    <line x1="584" y1="28" x2="584" y2="162" stroke="{DIVIDER}" stroke-width="1"/>
 
     <g text-anchor="middle" font-family="{FONT_UI}">
-      <text x="92" y="92" fill="{TEXT}" font-size="32" font-weight="700" font-variant-numeric="tabular-nums">{s["total_contribs"]:,}</text>
-      <text x="92" y="118" fill="{MUTED}" font-size="13" font-weight="500">Total Contributions</text>
-      <text x="92" y="139" fill="{DIM}" font-size="11">{html.escape(s["total_range"])}</text>
+      <text x="146" y="88" fill="{TEXT}" font-size="34" font-weight="700" font-variant-numeric="tabular-nums">{s["total_contribs"]:,}</text>
+      <text x="146" y="114" fill="{MUTED}" font-size="13" font-weight="500">Total Contributions</text>
+      <text x="146" y="135" fill="{DIM}" font-size="11.5">{html.escape(s["total_range"])}</text>
     </g>
 
     <g text-anchor="middle" font-family="{FONT_UI}">
-      <circle cx="280" cy="68" r="35" stroke="{STROKE}" stroke-width="4.5" fill="none"/>
-      <circle cx="280" cy="68" r="35" stroke="url(#st-ring)" stroke-width="4.5" fill="none"/>
-      <circle cx="280" cy="33" r="11" fill="{BG}"/>
-      <path d="M280 23.5c.9 2.7 4.4 4.8 4.4 8.5a4.8 4.8 0 1 1-9.6 0c0-1.7.7-3.2 1.7-4.4-.1 1.4.8 2.5 1.8 2.5-.2-2.3.4-4.9 1.7-6.6Z" fill="{PURPLE}"/>
-      <path d="M280.1 29.8c.5 1.2 2 2.2 2 3.9a2.1 2.1 0 1 1-4.2 0c0-.9.4-1.7 1-2.3 0 .7.4 1.2.8 1.2-.1-1 .2-2 .4-2.8Z" fill="#F3E8FF"/>
-      <text x="280" y="77" fill="{TEXT}" font-size="28" font-weight="700" font-variant-numeric="tabular-nums">{s["current_streak"]}</text>
-      <text x="280" y="124" fill="{BLUE}" font-size="13" font-weight="700">Current Streak</text>
-      <text x="280" y="141" fill="{DIM}" font-size="11">{html.escape(s["current_range"])}</text>
-      <line x1="210" y1="156" x2="350" y2="156" stroke="url(#st-hdiv)" stroke-width="1"/>
-      <text x="280" y="179" fill="{MUTED}" font-size="12" font-weight="500">Longest Streak: <tspan fill="{TEXT}" font-weight="700">{s["longest_streak"]} days</tspan></text>
+      <circle cx="438" cy="60" r="33" stroke="{BLUE}" stroke-width="4.5" fill="none"/>
+      <circle cx="438" cy="27" r="10.5" fill="{BG}"/>
+      <path d="M438 17.5c.9 2.7 4.4 4.8 4.4 8.5a4.8 4.8 0 1 1-9.6 0c0-1.7.7-3.2 1.7-4.4-.1 1.4.8 2.5 1.8 2.5-.2-2.3.4-4.9 1.7-6.6Z" fill="{PURPLE}"/>
+      <path d="M438.1 23.8c.5 1.2 2 2.2 2 3.9a2.1 2.1 0 1 1-4.2 0c0-.9.4-1.7 1-2.3 0 .7.4 1.2.8 1.2-.1-1 .2-2 .4-2.8Z" fill="#F3E8FF"/>
+      <text x="438" y="69" fill="{TEXT}" font-size="27" font-weight="700" font-variant-numeric="tabular-nums">{s["current_streak"]}</text>
+      <text x="438" y="114" fill="{BLUE}" font-size="13" font-weight="700">Current Streak</text>
+      <text x="438" y="131" fill="{DIM}" font-size="11">{html.escape(s["current_range"])}</text>
+      <line x1="358" y1="145" x2="518" y2="145" stroke="{DIVIDER}" stroke-width="1"/>
+      <text x="438" y="167" fill="{MUTED}" font-size="12" font-weight="500">Longest Streak: <tspan fill="{TEXT}" font-weight="700">{s["longest_streak"]} days</tspan></text>
     </g>
 
     <g text-anchor="middle" font-family="{FONT_UI}">
-      <text x="468" y="92" fill="{TEXT}" font-size="32" font-weight="700" font-variant-numeric="tabular-nums">{s["prev_month_count"]:,}</text>
-      <text x="468" y="118" fill="{MUTED}" font-size="13" font-weight="500">{html.escape(s["prev_month_label"])} Contribs</text>
-      <text x="468" y="139" fill="{DIM}" font-size="11">{html.escape(s["prev_month_range"])}</text>
+      <text x="730" y="88" fill="{TEXT}" font-size="34" font-weight="700" font-variant-numeric="tabular-nums">{s["prev_month_count"]:,}</text>
+      <text x="730" y="114" fill="{MUTED}" font-size="13" font-weight="500">{html.escape(s["prev_month_label"])} Contribs</text>
+      <text x="730" y="135" fill="{DIM}" font-size="11.5">{html.escape(s["prev_month_range"])}</text>
     </g>
   </g>
 
@@ -627,43 +591,247 @@ def render_activity_svg(s: dict) -> str:
     badge_text = f"{total_31:,} contribs · public + private"
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
   <defs>
-    <linearGradient id="ac-top" x1="110" y1="0" x2="766" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}" stop-opacity="0"/>
-      <stop offset="35%" stop-color="{BLUE}" stop-opacity="0.46"/>
-      <stop offset="68%" stop-color="{PURPLE}" stop-opacity="0.42"/>
-      <stop offset="100%" stop-color="{PURPLE}" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="ac-stroke" x1="{pad_l}" y1="0" x2="{w - pad_r}" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}"/>
-      <stop offset="55%" stop-color="{INDIGO}"/>
-      <stop offset="100%" stop-color="{PURPLE}"/>
-    </linearGradient>
-    <linearGradient id="ac-fill" x1="0" y1="{pad_t}" x2="0" y2="{y_bot}" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="{BLUE}" stop-opacity="0.26"/>
-      <stop offset="70%" stop-color="{INDIGO}" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="{BLUE}" stop-opacity="0"/>
-    </linearGradient>
     <clipPath id="ac-clip">
       <rect x="0.75" y="0.75" width="{w - 1.5}" height="{h - 1.5}" rx="12"/>
     </clipPath>
   </defs>
   <g clip-path="url(#ac-clip)">
     <rect width="{w}" height="{h}" fill="{BG}"/>
-    <path d="M110 1.25 H766" stroke="url(#ac-top)" stroke-width="1.5" stroke-linecap="round"/>
 
     <text x="24" y="34" fill="{TEXT}" font-family="{FONT_UI}" font-size="15.5" font-weight="700">Contribution Activity <tspan fill="{PILL_TEXT}" font-size="12.5" font-weight="500">· Last 31 Days</tspan></text>
     <rect x="{w - 208}" y="19" width="184" height="21" rx="10.5" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
     <text x="{w - 116}" y="33" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.8" font-weight="600" text-anchor="middle">{html.escape(badge_text)}</text>
 
     {''.join(grid_lines)}
-    <path d="{area_d}" fill="url(#ac-fill)"/>
-    <path d="{line_d}" stroke="url(#ac-stroke)" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="{area_d}" fill="{BLUE}" fill-opacity="0.12"/>
+    <path d="{line_d}" stroke="{BLUE}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
     {''.join(dots)}
     {peak_markup}
     {latest_markup}
     {''.join(x_labels)}
   </g>
   <rect x="0.75" y="0.75" width="{w - 1.5}" height="{h - 1.5}" rx="12" stroke="{STROKE}" stroke-width="1.5"/>
+</svg>
+"""
+
+
+def _compress_axis_keyframes(
+    path: list[tuple[int, int]],
+    total_steps: int,
+    step_offset: int,
+    coord_fn,
+) -> tuple[str, str]:
+    """Build minimal linear keyframe (keyTimes, values) for one axis, keeping only breakpoints."""
+    n = total_steps
+    if n <= 1:
+        v = coord_fn(path[0])
+        return "0;1", f"{v};{v}"
+
+    # Build raw sequence of values at each time step t = 0..n-1
+    pts: list[tuple[int, float]] = []
+    for t in range(n):
+        idx = max(0, min(len(path) - 1, t - step_offset))
+        pts.append((t, coord_fn(path[idx])))
+
+    # Remove collinear interior points to keep SVG tiny while staying silky smooth
+    kept: list[tuple[int, float]] = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        t0, v0 = kept[-1]
+        t1, v1 = pts[i]
+        t2, v2 = pts[i + 1]
+        expected = v0 + (v2 - v0) * ((t1 - t0) / (t2 - t0))
+        if abs(v1 - expected) > 1e-3:
+            kept.append((t1, v1))
+    kept.append(pts[-1])
+
+    denom = n - 1
+    kt = ";".join(f"{t / denom:.5f}".rstrip("0").rstrip(".") or "0" for t, _ in kept)
+    vs = ";".join(f"{v:.1f}".rstrip("0").rstrip(".") or "0" for _, v in kept)
+    return kt, vs
+
+
+def render_snake_svg(s: dict, dark: bool = True) -> str:
+    """
+    Render a custom growing-snake SVG across the 53x7 contribution grid.
+    Starts at length 3 and grows +1 segment for every eaten contribution cell
+    (up to MAX_SNAKE_LEN segments), using solid theme colors and zero gradients.
+    """
+    grid: list[list[int]] = s["grid_53"]
+    cols = len(grid)
+    rows = 7
+    cell = 11.5
+    gap = 4.0
+    pitch = cell + gap
+    pad_x = 18.0
+    pad_y = 18.0
+    bar_h = 8.0
+    bar_gap = 18.0
+
+    w = round(pad_x * 2 + cols * cell + (cols - 1) * gap)
+    h = round(pad_y * 2 + rows * cell + (rows - 1) * gap + bar_gap + bar_h)
+
+    if dark:
+        bg = BG
+        empty = "#161B22"
+        levels = ("#0C4A6E", "#0284C7", "#38BDF8", "#7DD3FC")
+        snake_head = "#C084FC"
+        snake_body = ("#A855F7", "#818CF8", "#38BDF8", "#0284C7")
+        bar_track = "#161B22"
+        border = STROKE
+    else:
+        bg = "#FFFFFF"
+        empty = "#EBEDF0"
+        levels = ("#BAE6FD", "#38BDF8", "#0284C7", "#0369A1")
+        snake_head = "#7C3AED"
+        snake_body = ("#6D28D9", "#4F46E5", "#0284C7", "#0369A1")
+        bar_track = "#EBEDF0"
+        border = "#D0D7DE"
+
+    # Quantile-ish level buckets matching GitHub's 4 non-zero intensity tiers
+    positives = sorted(c for col in grid for c in col if c > 0)
+    if positives:
+        p25 = positives[len(positives) // 4]
+        p50 = positives[len(positives) // 2]
+        p75 = positives[(3 * len(positives)) // 4]
+    else:
+        p25 = p50 = p75 = 1
+
+    def cell_color(count: int) -> str:
+        if count <= 0:
+            return empty
+        if count <= p25:
+            return levels[0]
+        if count <= p50:
+            return levels[1]
+        if count <= p75:
+            return levels[2]
+        return levels[3]
+
+    # Boustrophedon (lawnmower) sweep covering every existing cell
+    path: list[tuple[int, int]] = []
+    for c in range(cols):
+        r_iter = range(rows) if c % 2 == 0 else range(rows - 1, -1, -1)
+        for r in r_iter:
+            if grid[c][r] >= 0:
+                path.append((c, r))
+
+    dur_sec = 28.0
+    total_steps = len(path)
+    denom = max(1, total_steps - 1)
+
+    # Map each cell to its visit step + collect growth trigger steps
+    visit_step: dict[tuple[int, int], int] = {}
+    eat_steps: list[int] = []
+    for step, pos in enumerate(path):
+        visit_step[pos] = step
+        c, r = pos
+        if grid[c][r] > 0:
+            eat_steps.append(step)
+
+    start_len = 3
+    max_len = 30
+    target_len = min(max_len, start_len + len(eat_steps))
+
+    # Static + disappearing grid cells
+    grid_rects: list[str] = []
+    for c in range(cols):
+        x = pad_x + c * pitch
+        for r in range(rows):
+            cnt = grid[c][r]
+            if cnt < 0:
+                continue
+            y = pad_y + r * pitch
+            col_hex = cell_color(cnt)
+            if cnt > 0:
+                t_eat = visit_step[(c, r)] / denom
+                t_str = f"{t_eat:.5f}".rstrip("0").rstrip(".") or "0"
+                grid_rects.append(
+                    f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" fill="{col_hex}">'
+                    f'<animate attributeName="fill" values="{col_hex};{empty};{empty}" '
+                    f'keyTimes="0;{t_str};1" calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                    f'</rect>'
+                )
+            else:
+                grid_rects.append(
+                    f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" fill="{empty}"/>'
+                )
+
+    # Growing snake segments (drawn tail -> head so head sits on top)
+    snake_rects: list[str] = []
+    for k in range(target_len - 1, -1, -1):
+        # Slightly smaller toward the tail for a crisp tapered silhouette
+        taper = min(2.8, (k / max(1, target_len - 1)) * 2.6)
+        size = cell - taper
+        offset = taper / 2.0
+        rx = 3.2 if k == 0 else 2.6
+
+        if k == 0:
+            fill = snake_head
+        else:
+            band = min(len(snake_body) - 1, int(((k - 1) / max(1, target_len - 2)) * len(snake_body)))
+            fill = snake_body[band]
+
+        kt_x, vs_x = _compress_axis_keyframes(path, total_steps, k, lambda p, off=offset: pad_x + p[0] * pitch + off)
+        kt_y, vs_y = _compress_axis_keyframes(path, total_steps, k, lambda p, off=offset: pad_y + p[1] * pitch + off)
+
+        init_x = pad_x + path[0][0] * pitch + offset
+        init_y = pad_y + path[0][1] * pitch + offset
+
+        if k < start_len:
+            op_anim = ""
+            init_op = "1"
+        else:
+            # Unlock this segment the moment the head eats the (k - start_len)-th dot
+            unlock_step = eat_steps[k - start_len]
+            t_unlock = unlock_step / denom
+            t_u = f"{t_unlock:.5f}".rstrip("0").rstrip(".") or "0"
+            init_op = "0"
+            op_anim = (
+                f'<animate attributeName="opacity" values="0;1;1" '
+                f'keyTimes="0;{t_u};1" calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+            )
+
+        snake_rects.append(
+            f'<rect x="{init_x:.1f}" y="{init_y:.1f}" width="{size:.1f}" height="{size:.1f}" rx="{rx:.1f}" '
+            f'fill="{fill}" opacity="{init_op}">'
+            f'<animate attributeName="x" values="{vs_x}" keyTimes="{kt_x}" calcMode="linear" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+            f'<animate attributeName="y" values="{vs_y}" keyTimes="{kt_y}" calcMode="linear" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+            f'{op_anim}'
+            f'</rect>'
+        )
+
+    # Solid progress bar at the bottom tracking eaten contribution squares
+    bar_x = pad_x
+    bar_w = cols * cell + (cols - 1) * gap
+    bar_y = pad_y + rows * cell + (rows - 1) * gap + bar_gap
+    bar_fill_svg = ""
+    if eat_steps:
+        total_eats = len(eat_steps)
+        # Keep progress bar keyframes compact (sample up to ~90 points)
+        stride = max(1, total_eats // 90)
+        b_times = ["0"]
+        b_widths = ["0"]
+        for i in range(0, total_eats, stride):
+            t = eat_steps[i] / denom
+            bw = ((i + 1) / total_eats) * bar_w
+            b_times.append(f"{t:.4f}".rstrip("0").rstrip(".") or "0")
+            b_widths.append(f"{bw:.1f}")
+        if b_times[-1] != "1":
+            b_times.append("1")
+            b_widths.append(f"{bar_w:.1f}")
+        bar_fill_svg = (
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="0" height="{bar_h:.1f}" rx="4" fill="{levels[2]}">'
+            f'<animate attributeName="width" values="{";".join(b_widths)}" keyTimes="{";".join(b_times)}" '
+            f'calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+            f'</rect>'
+        )
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
+  <rect x="0.75" y="0.75" width="{w - 1.5:.1f}" height="{h - 1.5:.1f}" rx="12" fill="{bg}" stroke="{border}" stroke-width="1.5"/>
+  <g>{''.join(grid_rects)}</g>
+  <g>{''.join(snake_rects)}</g>
+  <rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" rx="4" fill="{bar_track}"/>
+  {bar_fill_svg}
 </svg>
 """
 
@@ -685,9 +853,12 @@ def main() -> None:
     (ASSETS_DIR / "langs-card.svg").write_text(render_langs_svg(stats), encoding="utf-8")
     (ASSETS_DIR / "streak-card.svg").write_text(render_streak_svg(stats), encoding="utf-8")
     (ASSETS_DIR / "activity-graph.svg").write_text(render_activity_svg(stats), encoding="utf-8")
+    (ASSETS_DIR / "snake-dark.svg").write_text(render_snake_svg(stats, dark=True), encoding="utf-8")
+    (ASSETS_DIR / "snake-light.svg").write_text(render_snake_svg(stats, dark=False), encoding="utf-8")
     print(
-        f"Updated 4 SVGs in {ASSETS_DIR}: stars={stats['total_stars']}, "
+        f"Updated 6 SVGs in {ASSETS_DIR}: stars={stats['total_stars']}, "
         f"commits_all={stats['all_time_commits']}, commits_1y={stats['commits_1y']}, "
+        f"contribs_1y={stats['contribs_1y']}, "
         f"repos={stats['total_repos']} ({stats['public_repos']}p+{stats['private_repos']}priv), "
         f"contribs={stats['total_contribs']}, prev_month={stats['prev_month_count']}"
     )
