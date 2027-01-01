@@ -8,26 +8,25 @@
   <g clip-path="url(#st-clip)">
     <rect width="876" height="190" fill="#0D1117"/>
 
-    <line x1="184" y1="30" x2="184" y2="180" stroke="url(#st-div)" stroke-width="1"/>
-    <line x1="376" y1="30" x2="376" y2="180" stroke="url(#st-div)" stroke-width="1"/>
+    <line x1="292" y1="28" x2="292" y2="162" stroke="#283548" stroke-width="1"/>
+    <line x1="584" y1="28" x2="584" y2="162" stroke="#283548" stroke-width="1"/>
 
     <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-      <text x="92" y="92" fill="#F8FAFC" font-size="32" font-weight="700" font-variant-numeric="tabular-nums">828</text>
-      <text x="92" y="118" fill="#94A3B8" font-size="13" font-weight="500">Total Contributions</text>
-      <text x="92" y="139" fill="#7F91AB" font-size="11">Jun 10, 2023 - Present</text>
+      <text x="146" y="88" fill="#F8FAFC" font-size="34" font-weight="700" font-variant-numeric="tabular-nums">829</text>
+      <text x="146" y="114" fill="#94A3B8" font-size="13" font-weight="500">Total Contributions</text>
+      <text x="146" y="135" fill="#7F91AB" font-size="11.5">Jun 10, 2023 - Present</text>
     </g>
 
     <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-      <circle cx="280" cy="68" r="35" stroke="#1E293B" stroke-width="4.5" fill="none"/>
-      <circle cx="280" cy="68" r="35" stroke="url(#st-ring)" stroke-width="4.5" fill="none"/>
-      <circle cx="280" cy="33" r="11" fill="#0D1117"/>
-      <path d="M280 23.5c.9 2.7 4.4 4.8 4.4 8.5a4.8 4.8 0 1 1-9.6 0c0-1.7.7-3.2 1.7-4.4-.1 1.4.8 2.5 1.8 2.5-.2-2.3.4-4.9 1.7-6.6Z" fill="#C084FC"/>
-      <path d="M280.1 29.8c.5 1.2 2 2.2 2 3.9a2.1 2.1 0 1 1-4.2 0c0-.9.4-1.7 1-2.3 0 .7.4 1.2.8 1.2-.1-1 .2-2 .4-2.8Z" fill="#F3E8FF"/>
-      <text x="280" y="77" fill="#F8FAFC" font-size="28" font-weight="700" font-variant-numeric="tabular-nums">1</text>
-      <text x="280" y="124" fill="#38BDF8" font-size="13" font-weight="700">Current Streak</text>
-      <text x="280" y="141" fill="#7F91AB" font-size="11">Jan 1</text>
-      <line x1="210" y1="156" x2="350" y2="156" stroke="url(#st-hdiv)" stroke-width="1"/>
-      <text x="280" y="179" fill="#94A3B8" font-size="12" font-weight="500">Longest Streak: <tspan fill="#F8FAFC" font-weight="700">10 days</tspan></text>
+      <circle cx="438" cy="60" r="33" stroke="#38BDF8" stroke-width="4.5" fill="none"/>
+      <circle cx="438" cy="27" r="10.5" fill="#0D1117"/>
+      <path d="M438 17.5c.9 2.7 4.4 4.8 4.4 8.5a4.8 4.8 0 1 1-9.6 0c0-1.7.7-3.2 1.7-4.4-.1 1.4.8 2.5 1.8 2.5-.2-2.3.4-4.9 1.7-6.6Z" fill="#C084FC"/>
+      <path d="M438.1 23.8c.5 1.2 2 2.2 2 3.9a2.1 2.1 0 1 1-4.2 0c0-.9.4-1.7 1-2.3 0 .7.4 1.2.8 1.2-.1-1 .2-2 .4-2.8Z" fill="#F3E8FF"/>
+      <text x="438" y="69" fill="#F8FAFC" font-size="27" font-weight="700" font-variant-numeric="tabular-nums">1</text>
+      <text x="438" y="114" fill="#38BDF8" font-size="13" font-weight="700">Current Streak</text>
+      <text x="438" y="131" fill="#7F91AB" font-size="11">Jan 1</text>
+      <line x1="358" y1="145" x2="518" y2="145" stroke="#283548" stroke-width="1"/>
+      <text x="438" y="167" fill="#94A3B8" font-size="12" font-weight="500">Longest Streak: <tspan fill="#F8FAFC" font-weight="700">10 days</tspan></text>
     </g>
 
     <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
