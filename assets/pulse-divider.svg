@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="44" viewBox="0 0 1200 44" fill="none">
+  <defs>
+    <linearGradient id="div-base" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0"/>
+      <stop offset="12%" stop-color="#1E293B" stop-opacity="0.95"/>
+      <stop offset="88%" stop-color="#1E293B" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="div-trace" x1="60" y1="0" x2="1140" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#38BDF8" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#818CF8" stop-opacity="0.40"/>
+      <stop offset="78%" stop-color="#C084FC" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="div-pulse" x1="60" y1="0" x2="1140" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="52%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#C084FC"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft fading base rule -->
+  <path d="M0 22 H1200" stroke="url(#div-base)" stroke-width="1"/>
+
+  <!-- Subtle twin-beat ECG signal -->
+  <path d="M60 22 H346 L360 22 371 11 382 33 394 16 404 22 H796 L806 22 817 11 828 33 840 16 850 22 H1140" stroke="url(#div-trace)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <!-- Traveling highlight dash following exact ECG geometry -->
+  <path d="M60 22 H346 L360 22 371 11 382 33 394 16 404 22 H796 L806 22 817 11 828 33 840 16 850 22 H1140" stroke="url(#div-pulse)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" pathLength="100" stroke-dasharray="8 92">
+    <animate attributeName="stroke-dashoffset" from="100" to="0" dur="5.2s" repeatCount="indefinite"/>
+  </path>
+
+  <!-- Beacon dot riding the exact ECG path -->
+  <circle r="5" fill="#38BDF8" fill-opacity="0.24">
+    <animateMotion dur="5.2s" repeatCount="indefinite" path="M60 22 H346 L360 22 371 11 382 33 394 16 404 22 H796 L806 22 817 11 828 33 840 16 850 22 H1140"/>
+  </circle>
+  <circle r="2.2" fill="#E0F2FE">
+    <animateMotion dur="5.2s" repeatCount="indefinite" path="M60 22 H346 L360 22 371 11 382 33 394 16 404 22 H796 L806 22 817 11 828 33 840 16 850 22 H1140"/>
+  </circle>
+</svg>
