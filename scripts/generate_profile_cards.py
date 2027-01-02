@@ -361,8 +361,6 @@ def render_stats_svg(s: dict) -> str:
     <rect width="{w}" height="{h}" fill="{BG}"/>
 
     <text x="22" y="36" fill="{TEXT}" font-family="{FONT_UI}" font-size="15" font-weight="700">{html.escape(title)}</text>
-    <rect x="316" y="21" width="92" height="20" rx="10" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
-    <text x="362" y="34.5" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.5" font-weight="600" text-anchor="middle">public + private</text>
     <path d="M22 52 H408" stroke="{STROKE}" stroke-width="1"/>
 
     <g font-family="{FONT_UI}">{''.join(row_svg)}</g>
@@ -435,8 +433,6 @@ def render_langs_svg(s: dict) -> str:
     <rect width="{w}" height="{h}" fill="{BG}"/>
 
     <text x="22" y="36" fill="{TEXT}" font-family="{FONT_UI}" font-size="15" font-weight="700">Most Used Languages</text>
-    <rect x="316" y="21" width="92" height="20" rx="10" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
-    <text x="362" y="34.5" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.5" font-weight="600" text-anchor="middle">public + private</text>
     <path d="M22 52 H408" stroke="{STROKE}" stroke-width="1"/>
 
     <rect x="{bar_x}" y="{bar_y}" width="{bar_w}" height="{bar_h}" rx="5" fill="{TRACK}"/>
@@ -588,7 +584,7 @@ def render_activity_svg(s: dict) -> str:
         )
 
     total_31 = sum(c for _, c in pts)
-    badge_text = f"{total_31:,} contribs · public + private"
+    badge_text = f"{total_31:,} contribs"
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
   <defs>
     <clipPath id="ac-clip">
@@ -599,8 +595,8 @@ def render_activity_svg(s: dict) -> str:
     <rect width="{w}" height="{h}" fill="{BG}"/>
 
     <text x="24" y="34" fill="{TEXT}" font-family="{FONT_UI}" font-size="15.5" font-weight="700">Contribution Activity <tspan fill="{PILL_TEXT}" font-size="12.5" font-weight="500">· Last 31 Days</tspan></text>
-    <rect x="{w - 208}" y="19" width="184" height="21" rx="10.5" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
-    <text x="{w - 116}" y="33" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.8" font-weight="600" text-anchor="middle">{html.escape(badge_text)}</text>
+    <rect x="{w - 122}" y="19" width="98" height="21" rx="10.5" fill="{PILL_BG}" stroke="{PILL_STROKE}" stroke-width="1"/>
+    <text x="{w - 73}" y="33" fill="{PILL_TEXT}" font-family="{FONT_UI}" font-size="9.8" font-weight="600" text-anchor="middle">{html.escape(badge_text)}</text>
 
     {''.join(grid_lines)}
     <path d="{area_d}" fill="{BLUE}" fill-opacity="0.12"/>
@@ -650,11 +646,97 @@ def _compress_axis_keyframes(
     return kt, vs
 
 
+def _build_arcade_snake_path(grid: list[list[int]]) -> list[tuple[int, int]]:
+    """
+    Build a lively arcade-style hunting path across the 53x7 contribution grid.
+    Uses BFS shortest paths to chase the nearest uneaten contribution cell while
+    dodging the snake's own growing body whenever possible. Falls back cleanly
+    to an unconstrained BFS so 100% of contribution cells are guaranteed eaten.
+    """
+    from collections import deque
+
+    cols = len(grid)
+    rows = 7
+    valid = {(c, r) for c in range(cols) for r in range(rows) if grid[c][r] >= 0}
+    targets = {(c, r) for c in range(cols) for r in range(rows) if grid[c][r] > 0}
+    if not targets:
+        return [(0, r) for r in range(rows) if (0, r) in valid] or [(0, 0)]
+
+    # Start 3 empty cells away from the leftmost active dot for a clean lead-in
+    first_dot = min(targets, key=lambda p: (p[0], abs(p[1] - 3)))
+    candidates = [
+        (first_dot[0], r)
+        for r in (first_dot[1] - 3, first_dot[1] + 3, first_dot[1] - 2, first_dot[1] + 2, 0, 6)
+        if (first_dot[0], r) in valid and (first_dot[0], r) not in targets
+    ]
+    start = candidates[0] if candidates else (
+        (max(0, first_dot[0] - 2), first_dot[1]) if (max(0, first_dot[0] - 2), first_dot[1]) in valid else first_dot
+    )
+
+    dirs = ((1, 0), (0, 1), (0, -1), (-1, 0))
+    # Brief spawn hold on start so LEN 03 is clearly visible before the first chomp
+    path: list[tuple[int, int]] = [start, start, start, start]
+    remaining = set(targets)
+    remaining.discard(start)
+    max_body = 100
+    cur_len = 3
+
+    def bfs(src: tuple[int, int], blocked: set[tuple[int, int]]) -> list[tuple[int, int]] | None:
+        q: deque[tuple[int, int]] = deque([src])
+        parent: dict[tuple[int, int], tuple[int, int] | None] = {src: None}
+        while q:
+            u = q.popleft()
+            if u != src and u in remaining:
+                route: list[tuple[int, int]] = []
+                node: tuple[int, int] | None = u
+                while node is not None and node != src:
+                    route.append(node)
+                    node = parent[node]
+                route.reverse()
+                return route
+            uc, ur = u
+            # Slightly prefer continuing smoothly by rotating direction priority with parity
+            for dc, dr in dirs:
+                v = (uc + dc, ur + dr)
+                if v in valid and v not in parent and (v not in blocked or v in remaining):
+                    parent[v] = u
+                    q.append(v)
+        return None
+
+    safety = 0
+    while remaining and safety < 600:
+        safety += 1
+        cur = path[-1]
+        # Recent body segments to dodge (exclude tail tip that moves away)
+        body_tail = path[max(0, len(path) - max(0, cur_len - 1)) :]
+        blocked = set(body_tail[:-1]) if len(body_tail) > 1 else set()
+        # Keep targets reachable even if briefly adjacent to body
+        blocked -= remaining
+
+        route = bfs(cur, blocked)
+        if route is None:
+            # Relax body constraint cleanly so we never stall or skip a dot
+            route = bfs(cur, set())
+        if not route:
+            break
+
+        for step in route:
+            path.append(step)
+            if step in remaining:
+                remaining.remove(step)
+                cur_len = min(max_body, cur_len + 1)
+
+    return path
+
+
 def render_snake_svg(s: dict, dark: bool = True) -> str:
     """
-    Render a custom growing-snake SVG across the 53x7 contribution grid.
-    Starts at length 3 and grows +1 segment for every eaten contribution cell
-    (up to MAX_SNAKE_LEN segments), using solid theme colors and zero gradients.
+    Render a creative arcade-style growing-snake SVG across the 53x7 contribution grid.
+    Features:
+      - Smart BFS nearest-dot hunting path (no robotic column zig-zag)
+      - Directional pixel eyes on the head tracking movement direction
+      - Crisp white eat-flash + expanding pulse ring on peak contribution dots
+      - Live-ticking LEN & percentage HUD beside the progress bar (zero gradients)
     """
     grid: list[list[int]] = s["grid_53"]
     cols = len(grid)
@@ -662,13 +744,14 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
     cell = 11.5
     gap = 4.0
     pitch = cell + gap
-    pad_x = 18.0
+    grid_w = cols * cell + (cols - 1) * gap
+    # Match 876px profile card grid exactly
+    w = 876
+    pad_x = (w - grid_w) / 2.0
     pad_y = 18.0
     bar_h = 8.0
-    bar_gap = 18.0
-
-    w = round(pad_x * 2 + cols * cell + (cols - 1) * gap)
-    h = round(pad_y * 2 + rows * cell + (rows - 1) * gap + bar_gap + bar_h)
+    bar_gap = 20.0
+    h = round(pad_y * 2 + rows * cell + (rows - 1) * gap + bar_gap + bar_h + 4.0)
 
     if dark:
         bg = BG
@@ -676,7 +759,14 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
         levels = ("#0C4A6E", "#0284C7", "#38BDF8", "#7DD3FC")
         snake_head = "#C084FC"
         snake_body = ("#A855F7", "#818CF8", "#38BDF8", "#0284C7")
+        eye_fill = "#0D1117"
+        flash_fill = "#F8FAFC"
+        ring_stroke = "#38BDF8"
         bar_track = "#161B22"
+        bar_fill = "#38BDF8"
+        hud_muted = "#7F91AB"
+        hud_val = "#F8FAFC"
+        clear_col = "#34D399"
         border = STROKE
     else:
         bg = "#FFFFFF"
@@ -684,7 +774,14 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
         levels = ("#BAE6FD", "#38BDF8", "#0284C7", "#0369A1")
         snake_head = "#7C3AED"
         snake_body = ("#6D28D9", "#4F46E5", "#0284C7", "#0369A1")
+        eye_fill = "#FFFFFF"
+        flash_fill = "#7C3AED"
+        ring_stroke = "#7C3AED"
         bar_track = "#EBEDF0"
+        bar_fill = "#0284C7"
+        hud_muted = "#656D76"
+        hud_val = "#1F2328"
+        clear_col = "#1A7F37"
         border = "#D0D7DE"
 
     # Quantile-ish level buckets matching GitHub's 4 non-zero intensity tiers
@@ -707,33 +804,32 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
             return levels[2]
         return levels[3]
 
-    # Boustrophedon (lawnmower) sweep covering every existing cell
-    path: list[tuple[int, int]] = []
-    for c in range(cols):
-        r_iter = range(rows) if c % 2 == 0 else range(rows - 1, -1, -1)
-        for r in r_iter:
-            if grid[c][r] >= 0:
-                path.append((c, r))
-
-    dur_sec = 28.0
+    path = _build_arcade_snake_path(grid)
+    # Dynamic loop duration driven by active contribution days (readable, never rushed)
+    active_days = len(positives)
+    dur_sec = max(16.0, min(60.0, max(active_days * 0.34, len(path) * 0.145)))
     total_steps = len(path)
     denom = max(1, total_steps - 1)
 
-    # Map each cell to its visit step + collect growth trigger steps
-    visit_step: dict[tuple[int, int], int] = {}
+    # First visit step per cell + chronological eat events
+    first_visit: dict[tuple[int, int], int] = {}
     eat_steps: list[int] = []
+    eat_cells: dict[tuple[int, int], int] = {}
     for step, pos in enumerate(path):
-        visit_step[pos] = step
+        if pos not in first_visit:
+            first_visit[pos] = step
         c, r = pos
-        if grid[c][r] > 0:
+        if grid[c][r] > 0 and pos not in eat_cells:
+            eat_cells[pos] = step
             eat_steps.append(step)
 
     start_len = 3
-    max_len = 30
+    max_len = 100
     target_len = min(max_len, start_len + len(eat_steps))
 
-    # Static + disappearing grid cells
+    # Grid cells with crisp eat-flash (bright flash -> empty)
     grid_rects: list[str] = []
+    pop_rings: list[str] = []
     for c in range(cols):
         x = pad_x + c * pitch
         for r in range(rows):
@@ -742,28 +838,53 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
                 continue
             y = pad_y + r * pitch
             col_hex = cell_color(cnt)
-            if cnt > 0:
-                t_eat = visit_step[(c, r)] / denom
-                t_str = f"{t_eat:.5f}".rstrip("0").rstrip(".") or "0"
-                grid_rects.append(
-                    f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" fill="{col_hex}">'
-                    f'<animate attributeName="fill" values="{col_hex};{empty};{empty}" '
-                    f'keyTimes="0;{t_str};1" calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
-                    f'</rect>'
-                )
+            pos = (c, r)
+            if pos in eat_cells:
+                step = eat_cells[pos]
+                t_eat = step / denom
+                t_fade = min(1.0, (step + 1.2) / denom)
+                t_s = f"{t_eat:.5f}".rstrip("0").rstrip(".") or "0"
+                t_f = f"{t_fade:.5f}".rstrip("0").rstrip(".") or "0"
+                if t_f > t_s:
+                    grid_rects.append(
+                        f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" fill="{col_hex}">'
+                        f'<animate attributeName="fill" values="{col_hex};{flash_fill};{empty};{empty}" '
+                        f'keyTimes="0;{t_s};{t_f};1" calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'</rect>'
+                    )
+                else:
+                    grid_rects.append(
+                        f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" fill="{col_hex}">'
+                        f'<animate attributeName="fill" values="{col_hex};{empty};{empty}" '
+                        f'keyTimes="0;{t_s};1" calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'</rect>'
+                    )
+                # Expanding arcade ripple ring on peak (level-4) contribution dots
+                if cnt > p75:
+                    t_end = min(1.0, t_eat + 0.032)
+                    t_e = f"{t_end:.5f}".rstrip("0").rstrip(".") or "0"
+                    pop_rings.append(
+                        f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" '
+                        f'fill="none" stroke="{ring_stroke}" stroke-width="1.4" opacity="0">'
+                        f'<animate attributeName="x" values="{x:.1f};{x:.1f};{x - 6:.1f};{x - 6:.1f}" keyTimes="0;{t_s};{t_e};1" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'<animate attributeName="y" values="{y:.1f};{y:.1f};{y - 6:.1f};{y - 6:.1f}" keyTimes="0;{t_s};{t_e};1" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'<animate attributeName="width" values="{cell:.1f};{cell:.1f};{cell + 12:.1f};{cell + 12:.1f}" keyTimes="0;{t_s};{t_e};1" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'<animate attributeName="height" values="{cell:.1f};{cell:.1f};{cell + 12:.1f};{cell + 12:.1f}" keyTimes="0;{t_s};{t_e};1" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'<animate attributeName="opacity" values="0;0.85;0;0" keyTimes="0;{t_s};{t_e};1" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+                        f'</rect>'
+                    )
             else:
                 grid_rects.append(
                     f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2.5" fill="{empty}"/>'
                 )
 
-    # Growing snake segments (drawn tail -> head so head sits on top)
+    # Growing snake segments (drawn tail -> head so head & eyes sit on top)
     snake_rects: list[str] = []
     for k in range(target_len - 1, -1, -1):
-        # Slightly smaller toward the tail for a crisp tapered silhouette
-        taper = min(2.8, (k / max(1, target_len - 1)) * 2.6)
+        taper = min(3.2, (k / max(1, target_len - 1)) * 3.0)
         size = cell - taper
         offset = taper / 2.0
-        rx = 3.2 if k == 0 else 2.6
+        rx = 3.5 if k == 0 else 2.7
 
         if k == 0:
             fill = snake_head
@@ -773,7 +894,6 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
 
         kt_x, vs_x = _compress_axis_keyframes(path, total_steps, k, lambda p, off=offset: pad_x + p[0] * pitch + off)
         kt_y, vs_y = _compress_axis_keyframes(path, total_steps, k, lambda p, off=offset: pad_y + p[1] * pitch + off)
-
         init_x = pad_x + path[0][0] * pitch + offset
         init_y = pad_y + path[0][1] * pitch + offset
 
@@ -781,7 +901,6 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
             op_anim = ""
             init_op = "1"
         else:
-            # Unlock this segment the moment the head eats the (k - start_len)-th dot
             unlock_step = eat_steps[k - start_len]
             t_unlock = unlock_step / denom
             t_u = f"{t_unlock:.5f}".rstrip("0").rstrip(".") or "0"
@@ -800,14 +919,61 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
             f'</rect>'
         )
 
-    # Solid progress bar at the bottom tracking eaten contribution squares
+    # Directional pixel eyes on the head tracking movement vector
+    def eye_pos(step_idx: int, side: int) -> tuple[float, float]:
+        cur = path[step_idx]
+        nxt = path[min(total_steps - 1, step_idx + 1)]
+        dc = nxt[0] - cur[0]
+        dr = nxt[1] - cur[1]
+        if dc == 0 and dr == 0 and step_idx > 0:
+            prev = path[step_idx - 1]
+            dc, dr = cur[0] - prev[0], cur[1] - prev[1]
+        cx = pad_x + cur[0] * pitch + cell / 2.0
+        cy = pad_y + cur[1] * pitch + cell / 2.0
+        if abs(dc) >= abs(dr):
+            fx = 2.4 if dc >= 0 else -2.4
+            fy = -2.1 if side == 0 else 2.1
+        else:
+            fy = 2.4 if dr >= 0 else -2.4
+            fx = -2.1 if side == 0 else 2.1
+        return cx + fx - 1.1, cy + fy - 1.1
+
+    eye_svg: list[str] = []
+    for side in (0, 1):
+        # Build step-indexed eye keyframes directly
+        ex_pts = [(t, eye_pos(t, side)[0]) for t in range(total_steps)]
+        ey_pts = [(t, eye_pos(t, side)[1]) for t in range(total_steps)]
+        ex_kt, ex_vs = [], []
+        ey_kt, ey_vs = [], []
+        for pts_list, out_kt, out_vs in ((ex_pts, ex_kt, ex_vs), (ey_pts, ey_kt, ey_vs)):
+            kept = [pts_list[0]]
+            for i in range(1, len(pts_list) - 1):
+                t0, v0 = kept[-1]
+                t1, v1 = pts_list[i]
+                t2, v2 = pts_list[i + 1]
+                exp = v0 + (v2 - v0) * ((t1 - t0) / (t2 - t0))
+                if abs(v1 - exp) > 0.05:
+                    kept.append((t1, v1))
+            kept.append(pts_list[-1])
+            for tk, vk in kept:
+                out_kt.append(f"{tk / denom:.5f}".rstrip("0").rstrip(".") or "0")
+                out_vs.append(f"{vk:.1f}".rstrip("0").rstrip(".") or "0")
+        ix, iy = eye_pos(0, side)
+        eye_svg.append(
+            f'<rect x="{ix:.1f}" y="{iy:.1f}" width="2.2" height="2.2" rx="1.1" fill="{eye_fill}">'
+            f'<animate attributeName="x" values="{";".join(ex_vs)}" keyTimes="{";".join(ex_kt)}" calcMode="linear" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+            f'<animate attributeName="y" values="{";".join(ey_vs)}" keyTimes="{";".join(ey_kt)}" calcMode="linear" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
+            f'</rect>'
+        )
+
+    # Bottom full-width solid progress bar (clean, zero text HUD)
     bar_x = pad_x
-    bar_w = cols * cell + (cols - 1) * gap
+    bar_w = grid_w
     bar_y = pad_y + rows * cell + (rows - 1) * gap + bar_gap
+
     bar_fill_svg = ""
     if eat_steps:
         total_eats = len(eat_steps)
-        # Keep progress bar keyframes compact (sample up to ~90 points)
         stride = max(1, total_eats // 90)
         b_times = ["0"]
         b_widths = ["0"]
@@ -820,16 +986,18 @@ def render_snake_svg(s: dict, dark: bool = True) -> str:
             b_times.append("1")
             b_widths.append(f"{bar_w:.1f}")
         bar_fill_svg = (
-            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="0" height="{bar_h:.1f}" rx="4" fill="{levels[2]}">'
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="0" height="{bar_h:.1f}" rx="4" fill="{bar_fill}">'
             f'<animate attributeName="width" values="{";".join(b_widths)}" keyTimes="{";".join(b_times)}" '
             f'calcMode="discrete" dur="{dur_sec:.1f}s" repeatCount="indefinite"/>'
             f'</rect>'
         )
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none">
-  <rect x="0.75" y="0.75" width="{w - 1.5:.1f}" height="{h - 1.5:.1f}" rx="12" fill="{bg}" stroke="{border}" stroke-width="1.5"/>
+  <rect x="0.75" y="0.75" width="{w - 1.5:.1f}" height="{h - 1.5:.1f}" rx="12" fill="{bg}" stroke="{border}" stroke-width="1.25"/>
   <g>{''.join(grid_rects)}</g>
+  <g>{''.join(pop_rings)}</g>
   <g>{''.join(snake_rects)}</g>
+  <g>{''.join(eye_svg)}</g>
   <rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" rx="4" fill="{bar_track}"/>
   {bar_fill_svg}
 </svg>

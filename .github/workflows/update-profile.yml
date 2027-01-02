@@ -26,15 +26,18 @@ jobs:
       - name: Generate real public + private profile SVGs (incl. growing snake)
         env:
           GH_STATS_TOKEN: ${{ secrets.GH_STATS_TOKEN }}
-          ASSETS_DIR: assets
+          ASSETS_DIR: output_svgs
         run: python scripts/generate_profile_cards.py
 
-      - name: Commit updated SVG cards
+      - name: Force-push single commit to output branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -n "$(git status --porcelain assets/stats-card.svg assets/langs-card.svg assets/streak-card.svg assets/activity-graph.svg assets/snake-dark.svg assets/snake-light.svg)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add assets/stats-card.svg assets/langs-card.svg assets/streak-card.svg assets/activity-graph.svg assets/snake-dark.svg assets/snake-light.svg
-            git commit -m "chore: refresh live public+private GitHub profile SVGs [skip ci]"
-            git push
-          fi
+          cd output_svgs
+          git init -b output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "chore: refresh live profile SVGs"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          git push --force origin output
