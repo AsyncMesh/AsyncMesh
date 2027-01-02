@@ -35,15 +35,15 @@
 ## Featured Projects
 
 <p align="center">
-  <a href="https://planyourpadhai.com"><img width="100%" src="./assets/project-padhai.svg" alt="PadhAI — Adaptive AI study planner" /></a>
+  <a href="https://planyourpadhai.com"><img width="94%" src="./assets/project-padhai.svg" alt="PadhAI — Adaptive AI study planner" /></a>
   <br />
-  <sub><a href="https://planyourpadhai.com">Live</a> · <a href="https://github.com/AsyncMesh/padhai-web">Repo (Web)</a> · <a href="https://github.com/rohit-burman/PadhAI-api">Repo (API)</a> · co-built with <a href="https://github.com/rohit-burman">@rohit-burman</a></sub>
+  <sub><a href="https://planyourpadhai.com">Live</a> · <a href="https://github.com/AsyncMesh/padhai-web">Repo (Web)</a> · <a href="https://github.com/rohit-burman/PadhAI-api">Repo (API)</a></sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/AsyncMesh/PreBe"><img width="100%" src="./assets/project-prebe.svg" alt="PreBe — 3D AI interview and GD platform" /></a>
+  <a href="https://github.com/AsyncMesh/PreBe"><img width="94%" src="./assets/project-prebe.svg" alt="PreBe — 3D AI interview and GD platform" /></a>
   <br />
-  <sub><a href="https://github.com/AsyncMesh/PreBe">Repo</a> · co-built with <a href="https://github.com/Ayush11Ranjan">@Ayush11Ranjan</a> &amp; <a href="https://github.com/adikr-ai">@adikr-ai</a></sub>
+  <sub><a href="https://github.com/AsyncMesh/PreBe">Repo (PreBe)</a></sub>
 </p>
 
 <p align="center"><sub>More experiments &amp; shipped apps → <a href="https://github.com/AsyncMesh?tab=repositories"><strong>Explore all repositories</strong></a></sub></p>
